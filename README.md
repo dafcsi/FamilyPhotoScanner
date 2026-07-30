@@ -16,11 +16,11 @@ Windowsos Electron alkalmazás családi fényképek és dokumentumok egyszerű d
 - helyi szegélyvágó, ferdeségkorrekciós és tájolási segédeszközök
 - mobilról is megnyitható, helyi képellenőrző felület
 
-## Adatvédelem
+## Adatvédelem és helyi működés
 
-A beépített funkciók nem töltenek fel fotót külső szolgáltatásba. A repository nem tartalmazhat valódi családi képeket, generált batch-kimeneteket, hitelesítő adatokat vagy személyes abszolút útvonalakat. Ezeket a `.gitignore` kizárja, de commit előtt ettől függetlenül ellenőrizd a változásokat.
+A Family Photo Scanner a képek feldolgozását a felhasználó saját számítógépén végzi. Az alkalmazás beépített funkciói nem továbbítják a beolvasott fotókat felhőszolgáltatásba vagy más külső szolgáltatóhoz.
 
-A külön indítható review felület a helyi hálózaton is elérhető, amíg fut. Nem használ bejelentkezést vagy TLS-t, ezért csak megbízható otthoni hálózaton használd, és az ellenőrzés után állítsd le.
+Az opcionális képellenőrző felület külön indítható, és kizárólag a helyi hálózaton teszi elérhetővé a kiválasztott képeket. Mivel nem biztosít felhasználói hitelesítést vagy titkosított kapcsolatot, használata megbízható magánhálózaton ajánlott. A felület a hozzá tartozó folyamat leállításával megszünteti a hálózati elérést.
 
 ## Követelmények
 
