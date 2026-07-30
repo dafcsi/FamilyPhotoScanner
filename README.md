@@ -1,132 +1,155 @@
 # Family Photo Scanner
 
-Windowsos Electron alkalmazás családi fényképek és dokumentumok egyszerű digitalizálásához. WIA-szkennerről olvas be, egy teljes lapon több fotót is felismer, majd külön képfájlokba vágja őket. A feldolgozás helyben, a saját gépen történik.
+[![Checks](https://github.com/dafcsi/FamilyPhotoScanner/actions/workflows/checks.yml/badge.svg)](https://github.com/dafcsi/FamilyPhotoScanner/actions/workflows/checks.yml)
 
-> A projekt fejlesztés alatt áll. Az automatikus kivágás eredményét mindig ellenőrizd, az eredeti scaneket pedig őrizd meg.
+Nyílt forráskódú Windows-alkalmazás családi fényképek és dokumentumok digitalizálásához. A Family Photo Scanner WIA-kompatibilis szkennerről olvas be, egyetlen szkennerüvegen több fotót is felismer és külön képfájlokba vág, valamint többoldalas PDF-dokumentumok készítését is támogatja.
+
+A teljes feldolgozás helyben, a felhasználó saját számítógépén történik.
 
 ## Fő funkciók
 
-- WIA-kompatibilis szkennerek kezelése Windowson
-- valós idejű beolvasási előnézet támogatott drivereknél
-- több papírkép felismerése és kivágása egy teljes scanből
+- WIA-kompatibilis szkennerek kezelése Windows 10 és Windows 11 rendszeren
+- több papírkép automatikus felismerése és kivágása egyetlen beolvasásból
 - papírkép- és negatívfeldolgozási mód
+- valós idejű beolvasási előnézet támogatott szkennerillesztőknél
 - szkenner- és felbontásspecifikus üresháttér-referencia
 - interaktív háttér-finomhangolás és újravágás
-- több dokumentumoldal beolvasása és PDF-be mentése
-- helyi szegélyvágó, ferdeségkorrekciós és tájolási segédeszközök
-- mobilról is megnyitható, helyi képellenőrző felület
+- többoldalas dokumentumok összeállítása és mentése PDF-formátumban
+- helyi szegélyvágó, ferdeségkorrekciós és tájolási eszközök
+- asztali gépről és mobilról is használható helyi képellenőrző felület
 
-## Adatvédelem és helyi működés
+> [!IMPORTANT]
+> Az automatikus felismerés és kivágás nem tévedhetetlen. A kész képeket mindig ellenőrizd, az eredeti beolvasásokat pedig őrizd meg.
 
-A Family Photo Scanner a képek feldolgozását a felhasználó saját számítógépén végzi. Az alkalmazás beépített funkciói nem továbbítják a beolvasott fotókat felhőszolgáltatásba vagy más külső szolgáltatóhoz.
-
-Az opcionális képellenőrző felület külön indítható, és kizárólag a helyi hálózaton teszi elérhetővé a kiválasztott képeket. Mivel nem biztosít felhasználói hitelesítést vagy titkosított kapcsolatot, használata megbízható magánhálózaton ajánlott. A felület a hozzá tartozó folyamat leállításával megszünteti a hálózati elérést.
-
-## Követelmények
+## Rendszerkövetelmények
 
 - Windows 10 vagy Windows 11
-- Node.js 22.12 vagy újabb
-- npm
-- WIA-kompatibilis szkenner és telepített gyártói driver
-- Windows PowerShell és a .NET Framework C# fordítója a valós idejű előnézeti segédhez
+- WIA-kompatibilis szkenner és a gyártó telepített illesztőprogramja
+- Node.js 22.12 vagy újabb, valamint npm a forrásból történő futtatáshoz
 
-## Telepítés és indítás
+A valós idejű előnézethez Windows PowerShell és a .NET Framework C#-fordítója is szükséges. Ha a szkenner illesztőprogramja nem támogatja az előnézeti módot, az elérhető funkciók köre eltérhet.
+
+## Gyors kezdés
+
+Klónozd a repositoryt, telepítsd a függőségeket, majd indítsd el az alkalmazást:
 
 ```powershell
+git clone https://github.com/dafcsi/FamilyPhotoScanner.git
+cd FamilyPhotoScanner
 npm ci
 npm start
 ```
 
-Az alapértelmezett kimeneti könyvtár a felhasználó `Pictures\FamilyPhotoScans` mappája, de az alkalmazásban másik hely választható.
+Az alapértelmezett mentési hely a felhasználó `Pictures\FamilyPhotoScans` mappája. Az alkalmazásban bármikor másik célmappa választható.
 
 ## Használat
 
-### Fotók beolvasása
+### Fényképek beolvasása
 
 1. Válaszd ki a szkennert és a kívánt felbontást.
-2. Add meg, hogy papírképet vagy negatívot olvasol be.
-3. Válaszd ki a mentési mappát.
-4. Nyomd meg a „Beolvasás és kivágás” gombot.
-5. Ellenőrizd a teljes scant, a zöld háttérmaszkot és a kivágott fotókat.
+2. Állítsd be a forrás típusát: papírkép vagy negatív.
+3. Válaszd ki a mentési mappát, és adj meg egy fájlnév-előtagot.
+4. Indítsd el a beolvasást és az automatikus kivágást.
+5. Ellenőrizd az eredeti beolvasást, a felismerési maszkot és a kivágott képeket.
 
-Első használatkor érdemes üresháttér-referenciát készíteni:
+### Háttérreferencia készítése
+
+Az üresháttér-referencia pontosabb felismerést biztosíthat, különösen világos szélű vagy alacsony kontrasztú fényképeknél.
 
 1. Hagyd üresen a szkennerüveget, és csukd le a fedelet.
-2. Válaszd ki a szkennert és a felbontást.
-3. Nyisd le a „Háttérfelismerés és újravágás” részt.
-4. Kattints az „Üres szkenner rögzítése” gombra.
+2. Válaszd ki a használni kívánt szkennert és felbontást.
+3. Nyisd meg a **Háttérfelismerés és újravágás** részt.
+4. Válaszd az **Üres szkenner rögzítése** műveletet.
 
-A referencia az adott szkennerhez és felbontáshoz tartozik. Ha nincs megfelelő referencia, a program automatikus háttérbecslést használ.
+A referencia az adott szkennerhez és felbontáshoz tartozik. Ha nem áll rendelkezésre megfelelő referencia, az alkalmazás automatikus háttérbecslést használ.
 
-### Dokumentum PDF
+### Dokumentum mentése PDF-ként
 
-1. Válaszd a „Dokumentum PDF” fület.
-2. Állítsd be a szkennert, a felbontást, a dokumentum nevét és a mentési mappát.
-3. Olvasd be sorban a teljes oldalakat, vagy használd a körbevágott beolvasást.
-4. Ellenőrizd az oldallistát.
-5. Kattints a „PDF mentése” gombra, és válaszd ki a végleges fájlnevet.
+1. Nyisd meg a **Dokumentum PDF** fület.
+2. Válaszd ki a szkennert, a felbontást, a dokumentum nevét és a mentési mappát.
+3. Olvasd be egymás után az oldalakat.
+4. Ellenőrizd az oldalak sorrendjét az oldallistában.
+5. Válaszd a **PDF mentése** műveletet, majd add meg a végleges fájlnevet.
 
-## Windows installer készítése
+## Helyi utófeldolgozó eszközök
 
-```powershell
-npm run build
-```
+A repository néhány, parancssorból indítható kiegészítő eszközt is tartalmaz nagyobb képgyűjtemények feldolgozásához.
 
-A build a `dist` könyvtárba kerül, amely nincs verziókezelés alatt. A létrejövő installer nincs saját tanúsítvánnyal kódaláírva; nyilvános bináris release előtt állíts be Windows code-signing folyamatot és egyedi alkalmazásikont.
-
-## Helyi utófeldolgozó parancsok
-
-Fehér vagy krémszínű szegély vágása és kisebb ferdeség javítása:
+Fehér vagy krémszínű képszegély eltávolítása és kisebb ferdeség korrigálása:
 
 ```powershell
 npm run finalize -- "D:\Scans\cropped" "D:\Scans\final" --no-autorotate --overwrite
 ```
 
-Helyi tájolási batch:
+Képek helyi, kötegelt tájolása:
 
 ```powershell
 npm run orient -- "D:\Scans\cropped"
 ```
 
-Helyi képellenőrző felület:
+Képellenőrző felület indítása a 4589-es porton:
 
 ```powershell
 npm run review -- "D:\Scans\final" 4589
 ```
 
-Saját gépen a `http://127.0.0.1:4589/` cím nyitható meg. Ugyanazon a megbízható hálózaton telefonról a számítógép LAN IP-címével érhető el.
+A felület a saját gépen a `http://127.0.0.1:4589/` címen érhető el. Ugyanazon a helyi hálózaton mobilról a számítógép LAN IP-címével nyitható meg. A szolgáltatás a terminálban a `Ctrl+C` billentyűkombinációval állítható le.
+
+> [!CAUTION]
+> A képellenőrző felület nem használ felhasználói hitelesítést vagy TLS-t. Kizárólag megbízható magánhálózaton indítsd el, és használat után állítsd le.
+
+## Adatvédelem
+
+A Family Photo Scanner beépített funkciói nem továbbítják a beolvasott képeket felhőszolgáltatásba vagy más külső szolgáltatóhoz. A fényképek, háttérreferenciák, előnézetek és feldolgozott fájlok a kiválasztott helyi mappákban maradnak.
+
+A projekt adatkezelést vagy hálózati működést érintő módosításainak egyértelműen dokumentálniuk kell az esetleges adatvédelmi hatásokat.
+
+## Fejlesztés
+
+| Parancs | Leírás |
+| --- | --- |
+| `npm start` | Az Electron-alkalmazás indítása fejlesztői környezetben |
+| `npm run check` | JavaScript-, HTML-, JSON- és projektmetaadat-ellenőrzések futtatása |
+| `npm test` | A repository automatikus ellenőrzéseinek futtatása |
+| `npm audit --omit=dev` | A futásidejű függőségek ismert sérülékenységeinek ellenőrzése |
+| `npm run build` | 64 bites Windows NSIS-telepítő készítése |
+
+A fizikai szkenner működése automatizált környezetben nem tesztelhető, ezért a WIA-integrációt érintő módosításokhoz manuális hardverteszt is szükséges.
+
+### Windows-telepítő készítése
+
+```powershell
+npm ci
+npm run check
+npm run build
+```
+
+Az elkészült fájlok a `dist` könyvtárba kerülnek. A jelenlegi buildfolyamat nem írja alá digitálisan a telepítőt; hivatalos bináris kiadás előtt Windows kódaláíró tanúsítvány és egyedi alkalmazásikon beállítása szükséges.
 
 ## Projektstruktúra
 
 ```text
-src/                       Electron alkalmazás és helyi feldolgozók
-src/native/                WIA valós idejű előnézeti C# segéd
-assets/models/             face-api Tiny Face Detector súlyok
-scripts/check-project.js   forrásfájl-ellenőrzés
-.github/workflows/         automatikus repository-ellenőrzések
+src/                       Electron-alkalmazás és helyi képfeldolgozók
+src/native/                WIA élő előnézetet biztosító C#-segéd
+assets/models/             A helyi tájolást segítő modellfájlok
+scripts/check-project.js   Repository- és forráskód-ellenőrzések
+.github/workflows/         GitHub Actions munkafolyamatok
 ```
 
-## Ellenőrzések
+## Ismert korlátok
 
-```powershell
-npm run check
-npm audit --omit=dev
-```
+- A szkennerintegráció WIA-alapú, ezért az alkalmazás Windows-specifikus.
+- Az elérhető felbontások és az előnézet működése a szkenner illesztőprogramjától függ.
+- Világos szélű, sérült, erősen ferde vagy egymást fedő fényképeknél kézi korrekcióra lehet szükség.
+- Az automatikus tájolás és kivágás eredményét minden esetben érdemes ellenőrizni.
+- A repository jelenleg nem tartalmaz aláírt bináris kiadást vagy fizikai szkennerrel futó integrációs tesztet.
 
-Az automatikus ellenőrzés a JavaScript- és JSON-fájlokat vizsgálja. A fizikai szkenner működését manuálisan kell tesztelni. Az audit parancs a release-be kerülő futásidejű függőségeket ellenőrzi; a dev-only buildeszközök tranzitív találatait külön kell értékelni.
+## Közreműködés
 
-## Korlátok
+Hibajegyek és célzott pull requestek szívesen látottak. Beküldés előtt olvasd el a [közreműködési útmutatót](CONTRIBUTING.md), és futtasd az `npm run check` parancsot.
 
-- A WIA-integráció Windows-specifikus.
-- A valós idejű előnézet a szkenner driverének képességeitől függ.
-- Világos szélű, sérült vagy egymást fedő fotóknál kézi korrekció szükséges lehet.
-- Az automatikus tájolás és kivágás tévedhet.
-- A projekt jelenleg nem tartalmaz aláírt bináris release-t és hardveres integrációs tesztet.
-
-## Közreműködés és biztonság
-
-Lásd a [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) és [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) fájlokat.
+Biztonsági hibát ne nyilvános issue-ban jelents; kövesd a [biztonsági szabályzat](SECURITY.md) útmutatását.
 
 ## Licenc
 
-A projekt az [Apache License 2.0](LICENSE) feltételei szerint használható, módosítható és terjeszthető. A szerzői jogi és harmadik félre vonatkozó megjegyzéseket a [NOTICE](NOTICE) és [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) fájlok tartalmazzák.
+A Family Photo Scanner az [Apache License 2.0](LICENSE) feltételei szerint használható, módosítható és terjeszthető. A szerzői jogi és harmadik féltől származó összetevőkre vonatkozó információkat a [NOTICE](NOTICE) és a [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) tartalmazza.
