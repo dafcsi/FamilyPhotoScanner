@@ -1,0 +1,46 @@
+# Dependencies and build output
+node_modules/
+dist/
+release/
+out/
+*.blockmap
+*.exe
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+
+# Logs and runtime state
+*.log
+*.pid
+review-state.json
+.orientation-review.json
+
+# Generated scans, photos, and experiment output
+output/
+transfer_linux_ai/
+tmp_*
+diagnostics/
+linux-ai-postprocess/
+scripts/server-ai-pipeline.ps1
+scripts/watch-download-upscale.ps1
+
+# Language/tool caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.eslintcache
+
+# Editors, operating systems, and local agents
+.agents/
+.codex/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini

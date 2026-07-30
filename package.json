@@ -1,0 +1,60 @@
+{
+  "name": "family-photo-scanner",
+  "version": "2.0.0",
+  "description": "Windows desktop app for scanning, detecting, and cropping family photos",
+  "private": true,
+  "license": "Apache-2.0",
+  "author": "Family Photo Scanner contributors",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "postprocess": "node src/postprocess.js",
+    "finalize": "node src/finalize-photos.js",
+    "review": "node src/review-server.js",
+    "orient": "node src/local-orient-batch.js",
+    "check": "node scripts/check-project.js",
+    "test": "npm run check",
+    "build": "electron-builder --win --x64"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "dependencies": {
+    "@tensorflow/tfjs": "^4.22.0",
+    "@tensorflow/tfjs-backend-wasm": "^4.22.0",
+    "@vladmandic/face-api": "^1.7.15",
+    "sharp": "0.35.3"
+  },
+  "devDependencies": {
+    "electron": "43.2.0",
+    "electron-builder": "26.15.3"
+  },
+  "build": {
+    "appId": "app.familyphotoscanner.desktop",
+    "productName": "Family Photo Scanner",
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "license": "LICENSE"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "LICENSE",
+        "to": "LICENSE.txt"
+      },
+      {
+        "from": "NOTICE",
+        "to": "NOTICE.txt"
+      },
+      {
+        "from": "THIRD_PARTY_NOTICES.md",
+        "to": "THIRD_PARTY_NOTICES.md"
+      }
+    ]
+  }
+}

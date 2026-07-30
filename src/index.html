@@ -1,0 +1,2366 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';" />
+  <title>Family Photo Scanner</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #1e1e2e;
+      --surface:  #2a2a3e;
+      --border:   #3d3d55;
+      --accent:   #7c6af7;
+      --accent2:  #5a9df0;
+      --text:     #cdd6f4;
+      --muted:    #888aaa;
+      --danger:   #f38ba8;
+      --success:  #a6e3a1;
+      --warn:     #fab387;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      font-size: 13px;
+      user-select: none;
+    }
+
+    /* ── Layout ─────────────────────────────────────── */
+    #app {
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* ── Toolbar ────────────────────────────────────── */
+    #toolbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 14px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .toolbar-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    label.field-label {
+      color: var(--muted);
+      white-space: nowrap;
+      min-width: 52px;
+      text-align: right;
+    }
+
+    select, input[type="text"], input[type="number"] {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 4px 8px;
+      font-size: 13px;
+      outline: none;
+    }
+    select:focus, input[type="text"]:focus, input[type="number"]:focus {
+      border-color: var(--accent);
+    }
+
+    #scanner-select { flex: 1; min-width: 200px; max-width: 400px; }
+    #doc-scanner-select { flex: 1; min-width: 200px; max-width: 400px; }
+    #background-status { color: var(--muted); font-size: 12px; white-space: nowrap; }
+    #dpi-select     { width: 80px; }
+    #doc-dpi-select { width: 80px; }
+    #mode-select    { width: 120px; }
+    #prefix-input   { width: 140px; }
+    #doc-prefix-input { width: 140px; }
+    #expected-input { width: 74px; }
+    #doc-expected-input { width: 74px; }
+    #folder-input   { flex: 1; min-width: 200px; }
+    #doc-folder-input { flex: 1; min-width: 200px; }
+    .tab-row { margin-bottom: 2px; }
+    .panel {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+    .panel.hidden { display: none; }
+    button {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 5px 12px;
+      font-size: 13px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    button:hover  { background: var(--border); }
+    button:active { opacity: 0.8; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    #btn-scan {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+      padding: 5px 18px;
+    }
+    #btn-scan:hover:not(:disabled)  { background: #6a58e8; border-color: #6a58e8; }
+    /* ── Main content ───────────────────────────────── */
+    #content {
+      display: grid;
+      grid-template-columns: 1fr 260px;
+      overflow: hidden;
+    }
+
+    #scan-content {
+      display: contents;
+    }
+    #scan-content.hidden {
+      display: none;
+    }
+
+    #doc-content {
+      display: none;
+    }
+    #doc-content.visible {
+      display: contents;
+    }
+
+    /* ── Preview ────────────────────────────────────── */
+    #preview-wrap {
+      position: relative;
+      background: #111120;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      border-right: 1px solid var(--border);
+    }
+
+    #scan-preview-wrap {
+      background: #111120;
+      overflow: hidden;
+      border-right: 1px solid var(--border);
+      min-width: 0;
+      min-height: 0;
+    }
+
+    #preview-grid {
+      width: 100%;
+      height: 100%;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: repeat(2, minmax(0, 1fr));
+      gap: 1px;
+      background: var(--border);
+    }
+
+    .preview-cell {
+      position: relative;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #111120;
+    }
+
+    .preview-cell-label {
+      position: absolute;
+      z-index: 2;
+      top: 6px;
+      left: 8px;
+      padding: 3px 7px;
+      border-radius: 4px;
+      background: rgba(15, 15, 28, 0.78);
+      color: #e7e7ef;
+      font-size: 11px;
+      font-weight: 600;
+      pointer-events: none;
+    }
+
+    .preview-cell img {
+      width: 100%;
+      height: 100%;
+      padding-top: 22px;
+      box-sizing: border-box;
+      object-fit: contain;
+      display: none;
+    }
+
+    .grid-placeholder {
+      color: var(--muted);
+      font-size: 12px;
+      text-align: center;
+      padding: 28px 12px 12px;
+      pointer-events: none;
+    }
+
+    #doc-preview-img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      display: none;
+    }
+
+    #doc-preview-placeholder {
+      color: var(--muted);
+      font-size: 14px;
+      text-align: center;
+      padding: 20px;
+      pointer-events: none;
+    }
+
+    /* ── File list ──────────────────────────────────── */
+    #sidebar {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: var(--surface);
+    }
+
+    #sidebar-header {
+      padding: 8px 12px 6px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+    }
+
+    #album-list {
+      flex: 0 0 auto;
+      max-height: 190px;
+      overflow-y: auto;
+      overflow-x: hidden;
+      border-bottom: 1px solid var(--border);
+      background: #222235;
+    }
+
+    #album-list::-webkit-scrollbar,
+    .album-strip::-webkit-scrollbar { width: 5px; height: 5px; }
+    #album-list::-webkit-scrollbar-thumb,
+    .album-strip::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    .album-empty {
+      padding: 18px 12px;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.4;
+      text-align: center;
+    }
+
+    .album-card {
+      padding: 7px 7px 5px;
+      overflow: hidden;
+    }
+    .album-card + .album-card { border-top: 1px solid var(--border); }
+
+    .album-title {
+      padding: 0 3px 2px;
+      color: var(--text);
+      font-size: 11px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .album-strip {
+      height: 105px;
+      display: flex;
+      align-items: center;
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding: 8px 13px 12px;
+    }
+
+    .album-photo {
+      flex: 0 0 84px;
+      width: 84px;
+      height: 82px;
+      margin-left: -49px;
+      padding: 5px 5px 13px;
+      object-fit: cover;
+      background: #fff;
+      border: 1px solid #ddd;
+      border-radius: 2px;
+      box-shadow: 0 5px 12px rgba(0, 0, 0, 0.48);
+      cursor: pointer;
+      transition: transform 0.16s ease, margin 0.16s ease, box-shadow 0.16s ease;
+    }
+    .album-photo:first-child { margin-left: 0; }
+    .album-photo:nth-child(4n+1) { transform: rotate(-5deg); }
+    .album-photo:nth-child(4n+2) { transform: rotate(3deg) translateY(2px); }
+    .album-photo:nth-child(4n+3) { transform: rotate(-2deg) translateY(-1px); }
+    .album-photo:nth-child(4n)   { transform: rotate(5deg) translateY(2px); }
+    .album-photo:hover,
+    .album-photo.selected {
+      z-index: 100 !important;
+      margin-right: 43px;
+      transform: rotate(0deg) scale(1.10);
+      box-shadow: 0 8px 18px rgba(0, 0, 0, 0.65);
+    }
+
+    .files-subheader {
+      flex: 0 0 auto;
+      padding: 5px 12px 4px;
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      border-bottom: 1px solid var(--border);
+    }
+
+    #file-list {
+      flex: 1;
+      overflow-y: auto;
+      list-style: none;
+      padding: 4px 0;
+    }
+
+    #file-list::-webkit-scrollbar { width: 6px; }
+    #file-list::-webkit-scrollbar-track { background: transparent; }
+    #file-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    #file-list li {
+      padding: 5px 12px;
+      font-size: 12px;
+      cursor: pointer;
+      border-radius: 4px;
+      margin: 1px 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--text);
+      transition: background 0.1s;
+    }
+    #file-list li:hover    { background: var(--border); }
+    #file-list li.active   { background: var(--accent); color: #fff; }
+    #file-list li.pending  { color: var(--warn); }
+    #file-list li.section  {
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      cursor: default;
+      padding-top: 10px;
+    }
+    #file-list li.section:hover { background: transparent; }
+
+    /* ── Status bar ─────────────────────────────────── */
+    #statusbar {
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 0 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding-top: 5px;
+      padding-bottom: 6px;
+    }
+
+    #status-text {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    #status-text.ok    { color: var(--success); }
+    #status-text.error { color: var(--danger); }
+    #status-text.busy  { color: var(--accent2); }
+
+    #progress-bar-wrap {
+      height: 4px;
+      background: var(--border);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    #progress-bar {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      border-radius: 2px;
+      transition: width 0.25s ease;
+    }
+    #progress-bar.indeterminate {
+      animation: indeterminate 1.4s infinite linear;
+      width: 40% !important;
+    }
+    @keyframes indeterminate {
+      0%   { transform: translateX(-100%); }
+      100% { transform: translateX(350%); }
+    }
+
+    /* ── Background detection tuner ─────────────────────────────────────── */
+    #btn-tune-current {
+      border-color: var(--accent2);
+      color: #dcecff;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: rgba(8, 8, 18, 0.82);
+      backdrop-filter: blur(5px);
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .detection-modal-card {
+      width: min(1180px, 96vw);
+      height: min(820px, 92vh);
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      overflow: hidden;
+      border: 1px solid #555577;
+      border-radius: 12px;
+      background: var(--surface);
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.72);
+    }
+
+    .detection-modal-header,
+    .detection-modal-footer {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 14px;
+      border-color: var(--border);
+      background: #26263a;
+    }
+    .detection-modal-header { border-bottom: 1px solid var(--border); }
+    .detection-modal-footer {
+      justify-content: flex-end;
+      border-top: 1px solid var(--border);
+    }
+    .detection-modal-title { flex: 1; }
+    .detection-modal-title h2 { font-size: 17px; margin-bottom: 3px; }
+    .detection-modal-title p { color: var(--muted); font-size: 12px; }
+    #btn-detection-close {
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      font-size: 19px;
+    }
+
+    .detection-modal-body {
+      min-height: 0;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 290px;
+    }
+    .detection-canvas-wrap {
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      overflow: auto;
+      background: #10101c;
+    }
+    #detection-canvas {
+      display: none;
+      max-width: 100%;
+      max-height: 100%;
+      width: auto;
+      height: auto;
+      border: 1px solid #474760;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+    }
+    #detection-canvas-placeholder {
+      max-width: 420px;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.5;
+    }
+
+    .detection-controls {
+      min-height: 0;
+      padding: 18px;
+      border-left: 1px solid var(--border);
+      background: #222235;
+      overflow-y: auto;
+    }
+    .detection-count {
+      margin-bottom: 20px;
+      padding: 14px 10px;
+      border: 1px solid #4d4d6d;
+      border-radius: 9px;
+      background: #181827;
+      text-align: center;
+    }
+    #detection-count-value {
+      display: block;
+      color: var(--success);
+      font-size: 34px;
+      font-weight: 700;
+      line-height: 1;
+    }
+    #detection-count-label { color: var(--muted); font-size: 12px; }
+    .detection-control-label {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 8px;
+      font-weight: 600;
+    }
+    #detection-sensitivity-value { color: var(--accent2); }
+    #detection-sensitivity { width: 100%; accent-color: var(--accent); }
+    .detection-range-labels {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 10px;
+    }
+    .detection-picker-tools {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      margin-top: 18px;
+    }
+    #btn-detection-picker.active {
+      border-color: #70d6ff;
+      background: #174d67;
+      color: #e4f8ff;
+      box-shadow: 0 0 0 2px rgba(112, 214, 255, 0.18);
+    }
+    #btn-detection-clear-samples { padding-inline: 10px; }
+    #detection-picker-help {
+      margin-top: 7px;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.4;
+    }
+    #detection-sample-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      min-height: 24px;
+      margin-top: 9px;
+    }
+    .detection-sample-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 7px;
+      border: 1px solid #555578;
+      border-radius: 999px;
+      background: #191927;
+      color: #e9e9f4;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .detection-sample-swatch {
+      width: 15px;
+      height: 15px;
+      border: 1px solid rgba(255, 255, 255, 0.72);
+      border-radius: 50%;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+    }
+    .detection-canvas-wrap.picker-active #detection-canvas { cursor: crosshair; }
+    #detection-preview-status {
+      min-height: 38px;
+      margin-top: 18px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    #detection-preview-status.error { color: var(--danger); }
+    #btn-detection-reset { width: 100%; margin-top: 12px; }
+    #btn-detection-apply {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    @media (max-width: 850px) {
+      .detection-modal-body { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
+      .detection-controls { border-left: 0; border-top: 1px solid var(--border); }
+    }
+
+    /* ── Clear, guided application shell ─────────────────────────────── */
+    :root {
+      --bg: #0b1220;
+      --surface: #111c2e;
+      --surface-raised: #17243a;
+      --surface-soft: #1d2c45;
+      --border: #30415d;
+      --border-strong: #445b7d;
+      --accent: #2dd4bf;
+      --accent-hover: #5eead4;
+      --accent-ink: #062a28;
+      --accent2: #60a5fa;
+      --text: #f1f5f9;
+      --muted: #a8b4c7;
+      --danger: #fb7185;
+      --success: #4ade80;
+      --warn: #fbbf24;
+      --shadow: 0 18px 42px rgba(0, 0, 0, 0.24);
+    }
+
+    html, body {
+      background:
+        radial-gradient(circle at 12% -10%, rgba(45, 212, 191, 0.12), transparent 30%),
+        var(--bg);
+      color: var(--text);
+      font-size: 14px;
+    }
+
+    #app { grid-template-rows: auto minmax(0, 1fr) auto; }
+
+    #toolbar {
+      padding: 0;
+      gap: 0;
+      border-bottom-color: var(--border);
+      background: rgba(17, 28, 46, 0.96);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+      z-index: 10;
+    }
+
+    .app-header {
+      min-height: 66px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      padding: 11px 20px;
+      border-bottom: 1px solid rgba(68, 91, 125, 0.7);
+      background: rgba(11, 18, 32, 0.42);
+    }
+
+    .brand {
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-mark {
+      width: 42px;
+      height: 42px;
+      flex: 0 0 42px;
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(94, 234, 212, 0.55);
+      border-radius: 13px;
+      color: var(--accent-hover);
+      background: linear-gradient(145deg, rgba(45, 212, 191, 0.2), rgba(96, 165, 250, 0.1));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      font-size: 21px;
+    }
+
+    .brand-copy h1 {
+      font-size: 17px;
+      line-height: 1.2;
+      letter-spacing: 0.01em;
+    }
+
+    .brand-copy p {
+      margin-top: 3px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .tab-row {
+      display: inline-flex;
+      gap: 4px;
+      margin: 0;
+      padding: 4px;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      background: rgba(7, 13, 24, 0.5);
+    }
+
+    .tab-btn {
+      min-width: 150px;
+      min-height: 38px;
+      border-color: transparent;
+      border-radius: 8px;
+      color: var(--muted);
+      background: transparent;
+      font-weight: 600;
+    }
+
+    .tab-btn:hover { color: var(--text); background: var(--surface-soft); }
+    .tab-btn.active {
+      border-color: rgba(94, 234, 212, 0.4);
+      color: var(--accent-hover);
+      background: rgba(45, 212, 191, 0.12);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
+    }
+
+    .toolbar-workspace { padding: 12px 18px 13px; }
+
+    .panel { gap: 11px; }
+    .panel.hidden { display: none; }
+
+    .workflow-heading {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 18px;
+    }
+
+    .workflow-heading h2 { font-size: 15px; }
+    .workflow-heading p { color: var(--muted); font-size: 12px; }
+
+    .control-cards {
+      display: grid;
+      grid-template-columns: minmax(270px, 1.05fr) minmax(280px, 1fr) minmax(310px, 1.25fr);
+      gap: 10px;
+    }
+
+    .control-card {
+      min-width: 0;
+      padding: 11px 12px 12px;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      background: linear-gradient(145deg, rgba(29, 44, 69, 0.78), rgba(17, 28, 46, 0.88));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
+    }
+
+    .control-card-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 9px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #dce7f5;
+    }
+
+    .step-number {
+      width: 22px;
+      height: 22px;
+      display: inline-grid;
+      place-items: center;
+      border-radius: 50%;
+      color: var(--accent-ink);
+      background: var(--accent);
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    .field-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .field-stack {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field-stack.wide { grid-column: 1 / -1; }
+    .field-stack > label {
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .field-line {
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .field-line > select,
+    .field-line > input { flex: 1; min-width: 0; }
+
+    select, input[type="text"], input[type="number"] {
+      min-height: 36px;
+      border-color: var(--border-strong);
+      border-radius: 8px;
+      padding: 7px 9px;
+      color: var(--text);
+      background: rgba(7, 13, 24, 0.72);
+    }
+
+    select:focus, input[type="text"]:focus, input[type="number"]:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.12);
+    }
+
+    #scanner-select, #doc-scanner-select,
+    #folder-input, #doc-folder-input {
+      width: 100%;
+      max-width: none;
+      min-width: 0;
+    }
+
+    #dpi-select, #doc-dpi-select, #mode-select,
+    #prefix-input, #doc-prefix-input,
+    #expected-input, #doc-expected-input { width: 100%; }
+
+    .field-help { color: #8190a8; font-size: 10px; line-height: 1.3; }
+
+    button {
+      min-height: 36px;
+      border-color: var(--border-strong);
+      border-radius: 8px;
+      padding: 7px 12px;
+      background: var(--surface-soft);
+      font-weight: 600;
+    }
+
+    button:hover { border-color: #60799e; background: #263957; }
+    button:focus-visible { outline: 3px solid rgba(45, 212, 191, 0.3); outline-offset: 1px; }
+
+    .compact-button { flex: 0 0 auto; padding-inline: 10px; }
+
+    .workflow-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .advanced-tools {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .advanced-tools summary {
+      width: fit-content;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .advanced-tools summary:hover { color: var(--text); }
+    .advanced-tools[open] summary { margin-bottom: 9px; color: var(--accent-hover); }
+
+    .advanced-actions {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    #background-status {
+      padding: 6px 9px;
+      border-radius: 7px;
+      color: var(--muted);
+      background: rgba(7, 13, 24, 0.5);
+    }
+
+    #btn-scan, #btn-doc-close {
+      min-height: 44px;
+      padding: 9px 20px;
+      border-color: var(--accent);
+      color: var(--accent-ink);
+      background: var(--accent);
+      font-size: 14px;
+      font-weight: 800;
+      box-shadow: 0 8px 20px rgba(45, 212, 191, 0.15);
+    }
+
+    #btn-scan:hover:not(:disabled), #btn-doc-close:hover:not(:disabled) {
+      border-color: var(--accent-hover);
+      background: var(--accent-hover);
+    }
+
+    .document-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .document-actions #btn-doc-close { margin-left: auto; }
+
+    .content-layout {
+      height: 100%;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 285px;
+      overflow: hidden;
+    }
+
+    #preview-wrap, #scan-preview-wrap {
+      border-right-color: var(--border);
+      background: #070d18;
+    }
+
+    #preview-grid { gap: 1px; background: var(--border); }
+    .preview-cell { background: #080f1c; }
+
+    .preview-cell-label {
+      top: 9px;
+      left: 10px;
+      padding: 5px 8px;
+      border: 1px solid rgba(168, 180, 199, 0.18);
+      border-radius: 7px;
+      color: #e5edf7;
+      background: rgba(11, 18, 32, 0.88);
+      font-size: 11px;
+    }
+
+    .grid-placeholder, #doc-preview-placeholder {
+      max-width: 290px;
+      color: #7f8da3;
+      line-height: 1.5;
+    }
+
+    .result-sidebar {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border-left: 0;
+      background: var(--surface);
+    }
+
+    .sidebar-heading {
+      padding: 13px 14px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sidebar-heading strong { display: block; font-size: 13px; }
+    .sidebar-heading span { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; }
+
+    #album-list { background: #101a2b; }
+    .files-subheader { padding: 8px 12px 6px; }
+    #file-list li.active { color: var(--accent-ink); background: var(--accent); }
+
+    #statusbar {
+      min-height: 39px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 220px;
+      align-items: center;
+      gap: 14px;
+      padding: 7px 16px;
+      border-top-color: var(--border);
+      background: #0f192a;
+    }
+
+    #status-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #progress-bar-wrap { height: 5px; background: #263650; }
+    #progress-bar { background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+
+    .detection-modal-card { border-color: var(--border-strong); background: var(--surface); }
+    .detection-modal-header, .detection-modal-footer { background: #142036; }
+    .detection-controls { background: #101a2b; }
+
+    @media (max-width: 1100px) {
+      .control-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .control-card:last-child { grid-column: 1 / -1; }
+      .brand-copy p { display: none; }
+      .tab-btn { min-width: 132px; }
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ── Guided controls ── -->
+  <div id="toolbar">
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">▣</div>
+        <div class="brand-copy">
+          <h1>Family Photo Scanner</h1>
+          <p>Fotók és dokumentumok egyszerű, helyi digitalizálása</p>
+        </div>
+      </div>
+      <nav class="tab-row" role="tablist" aria-label="Feldolgozási mód">
+        <button id="tab-scan" class="tab-btn active" role="tab" aria-selected="true">Fotók beolvasása</button>
+        <button id="tab-doc" class="tab-btn" role="tab" aria-selected="false">Dokumentum PDF</button>
+      </nav>
+    </header>
+
+    <div class="toolbar-workspace">
+      <section id="scan-panel" class="panel" role="tabpanel" aria-labelledby="tab-scan">
+        <div class="workflow-heading">
+          <h2>Fotók beolvasása és automatikus kivágása</h2>
+          <p>Haladj végig a három beállításon, majd indítsd el a beolvasást.</p>
+        </div>
+
+        <div class="control-cards">
+          <div class="control-card">
+            <div class="control-card-title"><span class="step-number">1</span> Szkenner és minőség</div>
+            <div class="field-grid">
+              <div class="field-stack wide">
+                <label for="scanner-select">Kiválasztott szkenner</label>
+                <div class="field-line">
+                  <select id="scanner-select"><option value="">— nincs elérhető szkenner —</option></select>
+                  <button id="btn-refresh" class="compact-button" title="Szkennerek újbóli keresése">Frissítés</button>
+                </div>
+              </div>
+              <div class="field-stack wide">
+                <label for="dpi-select">Felbontás</label>
+                <select id="dpi-select"></select>
+                <span class="field-help">Nagyobb érték: részletesebb, de lassabb és nagyobb fájl.</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="control-card">
+            <div class="control-card-title"><span class="step-number">2</span> Mit olvasol be?</div>
+            <div class="field-grid">
+              <div class="field-stack">
+                <label for="mode-select">Anyag típusa</label>
+                <select id="mode-select">
+                  <option value="photo">Papírkép</option>
+                  <option value="negative">Negatív film</option>
+                </select>
+              </div>
+              <div class="field-stack">
+                <label for="expected-input">Fotók száma</label>
+                <input id="expected-input" type="number" min="0" max="30" step="1" value="0" />
+                <span class="field-help">A 0 automatikus felismerést jelent.</span>
+              </div>
+              <div class="field-stack wide">
+                <label for="prefix-input">Fájlnevek eleje</label>
+                <input id="prefix-input" type="text" value="csaladi" maxlength="60" spellcheck="false" />
+              </div>
+            </div>
+          </div>
+
+          <div class="control-card">
+            <div class="control-card-title"><span class="step-number">3</span> Mentés helye</div>
+            <div class="field-stack">
+              <label for="folder-input">Kimeneti mappa</label>
+              <div class="field-line">
+                <input id="folder-input" type="text" spellcheck="false" />
+                <button id="btn-browse" class="compact-button">Tallózás</button>
+              </div>
+              <span class="field-help">A teljes scan és a kivágott fotók külön almappába kerülnek.</span>
+              <button id="btn-open-folder">Mappa megnyitása</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="workflow-footer">
+          <details class="advanced-tools">
+            <summary>Háttérfelismerés és újravágás</summary>
+            <div class="advanced-actions">
+              <button id="btn-background" title="Az üres szkennerüveg rögzítése ehhez a szkennerhez és felbontáshoz">Üres szkenner rögzítése</button>
+              <span id="background-status">Háttér ellenőrzése…</span>
+              <button id="btn-tune-current" title="A fotók felismerésének finomhangolása">Felismerés finomhangolása</button>
+              <button id="btn-crop-current" title="Az utolsó teljes scan ismételt feldolgozása">Utolsó scan újravágása</button>
+            </div>
+          </details>
+          <button id="btn-scan">Beolvasás és kivágás</button>
+        </div>
+      </section>
+
+      <section id="doc-panel" class="panel hidden" role="tabpanel" aria-labelledby="tab-doc">
+        <div class="workflow-heading">
+          <h2>Többoldalas dokumentum készítése</h2>
+          <p>Olvasd be sorban az oldalakat, ellenőrizd őket, majd mentsd el egy PDF-be.</p>
+        </div>
+
+        <div class="control-cards">
+          <div class="control-card">
+            <div class="control-card-title"><span class="step-number">1</span> Szkenner és minőség</div>
+            <div class="field-grid">
+              <div class="field-stack wide">
+                <label for="doc-scanner-select">Kiválasztott szkenner</label>
+                <div class="field-line">
+                  <select id="doc-scanner-select"><option value="">— nincs elérhető szkenner —</option></select>
+                  <button id="btn-doc-refresh" class="compact-button">Frissítés</button>
+                </div>
+              </div>
+              <div class="field-stack wide">
+                <label for="doc-dpi-select">Felbontás</label>
+                <select id="doc-dpi-select"></select>
+              </div>
+            </div>
+          </div>
+
+          <div class="control-card">
+            <div class="control-card-title"><span class="step-number">2</span> Dokumentum adatai</div>
+            <div class="field-grid">
+              <div class="field-stack wide">
+                <label for="doc-prefix-input">Dokumentum neve</label>
+                <input id="doc-prefix-input" type="text" value="dokumentum" maxlength="60" spellcheck="false" />
+              </div>
+              <div class="field-stack wide">
+                <label for="doc-expected-input">Kivágandó részek száma</label>
+                <input id="doc-expected-input" type="number" min="0" max="30" step="1" value="0" />
+                <span class="field-help">Csak a körbevágott beolvasásnál számít; a 0 automatikus.</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="control-card">
+            <div class="control-card-title"><span class="step-number">3</span> Mentés helye</div>
+            <div class="field-stack">
+              <label for="doc-folder-input">Kimeneti mappa</label>
+              <div class="field-line">
+                <input id="doc-folder-input" type="text" spellcheck="false" />
+                <button id="btn-doc-browse" class="compact-button">Tallózás</button>
+              </div>
+              <span class="field-help">A PDF mentésekor még kiválaszthatod a végleges fájlnevet.</span>
+              <button id="btn-doc-open-folder">Mappa megnyitása</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="document-actions">
+          <button id="btn-doc-add-page">Teljes oldal beolvasása</button>
+          <button id="btn-doc-scan-crop">Beolvasás körbevágással</button>
+          <button id="btn-doc-new">Új dokumentum</button>
+          <button id="btn-doc-close">PDF mentése</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div id="scan-content">
+    <div class="content-layout">
+      <div id="scan-preview-wrap">
+        <div id="preview-grid">
+          <div class="preview-cell">
+            <div class="preview-cell-label">1. Beolvasott lap</div>
+            <img id="preview-img" alt="Teljes scan" />
+            <div id="preview-placeholder" class="grid-placeholder">Beolvasás közben itt követheted a szkenner képét.</div>
+          </div>
+          <div class="preview-cell">
+            <div class="preview-cell-label">2. Felismert háttér</div>
+            <img id="mask-preview-img" alt="Zöld háttérleválasztás" />
+            <div id="mask-preview-placeholder" class="grid-placeholder">A zöld terület mutatja, mit tekint a program háttérnek.</div>
+          </div>
+          <div class="preview-cell">
+            <div class="preview-cell-label">3. Első kivágott fotó</div>
+            <img id="crop-preview-1" alt="Első kivágott kép" />
+            <div id="crop-preview-placeholder-1" class="grid-placeholder">Az első megtalált fotó előnézete.</div>
+          </div>
+          <div class="preview-cell">
+            <div class="preview-cell-label">4. Következő fotó</div>
+            <img id="crop-preview-2" alt="Második kivágott kép" />
+            <div id="crop-preview-placeholder-2" class="grid-placeholder">Ha több fotó van a lapon, itt jelenik meg a következő.</div>
+          </div>
+        </div>
+      </div>
+
+      <aside class="result-sidebar">
+        <div class="sidebar-heading"><strong>Elkészült fotók</strong><span>Kattints egy képre a nagyobb előnézethez.</span></div>
+        <div id="album-list">
+          <div class="album-empty">A kivágott képekből itt jelenik meg a scan mini fotóalbuma.</div>
+        </div>
+        <div class="files-subheader">Mentett fájlok</div>
+        <ul id="file-list"></ul>
+      </aside>
+    </div>
+  </div>
+
+  <div id="doc-content">
+    <div class="content-layout">
+      <div id="preview-wrap">
+        <img id="doc-preview-img" alt="Dokumentum előnézete" />
+        <div id="doc-preview-placeholder">
+          <div style="font-size:48px;margin-bottom:12px;opacity:0.3">PDF</div>
+          <div>Az első oldal beolvasása után itt jelenik meg az előnézet.</div>
+        </div>
+      </div>
+
+      <aside class="result-sidebar">
+        <div class="sidebar-heading"><strong>Dokumentum oldalai</strong><span>A PDF ebben a sorrendben készül el.</span></div>
+        <ul id="doc-page-list"></ul>
+      </aside>
+    </div>
+  </div>
+
+  <!-- ── Status bar ── -->
+  <div id="statusbar">
+    <div id="status-text" role="status" aria-live="polite">Készen áll a beolvasásra.</div>
+    <div id="progress-bar-wrap">
+      <div id="progress-bar"></div>
+    </div>
+  </div>
+
+</div>
+
+<div id="detection-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="detection-modal-heading">
+  <section class="detection-modal-card">
+    <header class="detection-modal-header">
+      <div class="detection-modal-title">
+        <h2 id="detection-modal-heading">Háttérfelismerés finomhangolása</h2>
+        <p>A narancssárga keretek mutatják, mely területeket fogja külön képként kivágni.</p>
+      </div>
+      <button id="btn-detection-close" title="Bezárás" aria-label="Bezárás">×</button>
+    </header>
+
+    <div class="detection-modal-body">
+      <div class="detection-canvas-wrap">
+        <canvas id="detection-canvas"></canvas>
+        <div id="detection-canvas-placeholder">A zöld háttérmaszk és a felismert képek előkészítése…</div>
+      </div>
+
+      <aside class="detection-controls">
+        <div class="detection-count">
+          <span id="detection-count-value">–</span>
+          <span id="detection-count-label">felismert kép</span>
+        </div>
+
+        <label class="detection-control-label" for="detection-sensitivity">
+          <span>Érzékenység</span>
+          <span id="detection-sensitivity-value">50</span>
+        </label>
+        <input id="detection-sensitivity" type="range" min="0" max="100" step="1" value="50" />
+        <div class="detection-range-labels">
+          <span>Szigorúbb</span>
+          <span>Érzékenyebb</span>
+        </div>
+
+        <div class="detection-picker-tools">
+          <button id="btn-detection-picker" type="button">Pipetta – háttér kijelölése</button>
+          <button id="btn-detection-clear-samples" type="button" title="Összes pipettaminta törlése">Törlés</button>
+        </div>
+        <div id="detection-picker-help">Kapcsold be, majd kattints a képen egy olyan területre, amelynek zöld háttérnek kellene lennie. Több pontot is megadhatsz.</div>
+        <div id="detection-sample-list" aria-label="Felvett háttérminták"></div>
+
+        <div id="detection-preview-status">A csúszka mozgatásakor az előnézet és a képszám automatikusan frissül.</div>
+        <button id="btn-detection-reset">Alapérték visszaállítása</button>
+      </aside>
+    </div>
+
+    <footer class="detection-modal-footer">
+      <button id="btn-detection-skip">Kihagyás / alapbeállítás</button>
+      <button id="btn-detection-apply" disabled>Alkalmazás és kivágás</button>
+    </footer>
+  </section>
+</div>
+
+<script>
+'use strict';
+
+// ── State ─────────────────────────────────────────────────────────────────────
+let scanners     = [];
+let currentScan  = null;   // path of the last full scan
+let currentScanInfo = null;
+let busy         = false;
+let documentPages = [];
+let backgroundStatusRequest = 0;
+let lastDetectionSensitivity = 50;
+let detectionModalContext = null;
+let detectionModalResolve = null;
+let detectionPreviewTimer = null;
+let detectionPreviewInFlight = false;
+let detectionPreviewQueued = false;
+let detectionPreviewSequence = 0;
+let detectionLastResult = null;
+let detectionPickerActive = false;
+let detectionBackgroundSamples = [];
+let detectionResolvedSamples = [];
+const detectionSamplesByScan = new Map();
+
+// ── DOM refs ──────────────────────────────────────────────────────────────────
+const scannerSelect  = document.getElementById('scanner-select');
+const dpiSelect      = document.getElementById('dpi-select');
+const modeSelect     = document.getElementById('mode-select');
+const prefixInput    = document.getElementById('prefix-input');
+const expectedInput  = document.getElementById('expected-input');
+const folderInput    = document.getElementById('folder-input');
+const btnRefresh     = document.getElementById('btn-refresh');
+const btnScan        = document.getElementById('btn-scan');
+const btnBrowse      = document.getElementById('btn-browse');
+const btnBackground  = document.getElementById('btn-background');
+const backgroundStatus = document.getElementById('background-status');
+const btnCropCurrent = document.getElementById('btn-crop-current');
+const btnTuneCurrent = document.getElementById('btn-tune-current');
+const btnOpenFolder  = document.getElementById('btn-open-folder');
+const previewImg     = document.getElementById('preview-img');
+const previewPlaceholder = document.getElementById('preview-placeholder');
+const maskPreviewImg = document.getElementById('mask-preview-img');
+const maskPreviewPlaceholder = document.getElementById('mask-preview-placeholder');
+const cropPreview1 = document.getElementById('crop-preview-1');
+const cropPreview2 = document.getElementById('crop-preview-2');
+const cropPreviewPlaceholder1 = document.getElementById('crop-preview-placeholder-1');
+const cropPreviewPlaceholder2 = document.getElementById('crop-preview-placeholder-2');
+const albumList      = document.getElementById('album-list');
+const fileList       = document.getElementById('file-list');
+const statusText     = document.getElementById('status-text');
+const progressBar    = document.getElementById('progress-bar');
+const tabScan        = document.getElementById('tab-scan');
+const tabDoc         = document.getElementById('tab-doc');
+const scanPanel      = document.getElementById('scan-panel');
+const docPanel       = document.getElementById('doc-panel');
+const scanContent    = document.getElementById('scan-content');
+const docContent     = document.getElementById('doc-content');
+const docScannerSelect = document.getElementById('doc-scanner-select');
+const docDpiSelect     = document.getElementById('doc-dpi-select');
+const docPrefixInput   = document.getElementById('doc-prefix-input');
+const docExpectedInput = document.getElementById('doc-expected-input');
+const docFolderInput   = document.getElementById('doc-folder-input');
+const btnDocRefresh    = document.getElementById('btn-doc-refresh');
+const btnDocAddPage    = document.getElementById('btn-doc-add-page');
+const btnDocScanCrop   = document.getElementById('btn-doc-scan-crop');
+const btnDocClose      = document.getElementById('btn-doc-close');
+const btnDocNew        = document.getElementById('btn-doc-new');
+const btnDocBrowse     = document.getElementById('btn-doc-browse');
+const btnDocOpenFolder = document.getElementById('btn-doc-open-folder');
+const docPreviewImg    = document.getElementById('doc-preview-img');
+const docPreviewPlaceholder = document.getElementById('doc-preview-placeholder');
+const docPageList      = document.getElementById('doc-page-list');
+const detectionModal = document.getElementById('detection-modal');
+const detectionCanvas = document.getElementById('detection-canvas');
+const detectionCanvasPlaceholder = document.getElementById('detection-canvas-placeholder');
+const detectionCountValue = document.getElementById('detection-count-value');
+const detectionCountLabel = document.getElementById('detection-count-label');
+const detectionSensitivity = document.getElementById('detection-sensitivity');
+const detectionSensitivityValue = document.getElementById('detection-sensitivity-value');
+const detectionPreviewStatus = document.getElementById('detection-preview-status');
+const detectionCanvasWrap = detectionCanvas.closest('.detection-canvas-wrap');
+const btnDetectionPicker = document.getElementById('btn-detection-picker');
+const btnDetectionClearSamples = document.getElementById('btn-detection-clear-samples');
+const detectionPickerHelp = document.getElementById('detection-picker-help');
+const detectionSampleList = document.getElementById('detection-sample-list');
+const btnDetectionReset = document.getElementById('btn-detection-reset');
+const btnDetectionSkip = document.getElementById('btn-detection-skip');
+const btnDetectionApply = document.getElementById('btn-detection-apply');
+const btnDetectionClose = document.getElementById('btn-detection-close');
+
+// ── Progress helpers ──────────────────────────────────────────────────────────
+function setStatus(msg, type = '') {
+  statusText.textContent = msg;
+  statusText.className   = type;
+}
+
+function setProgress(percent) {
+  progressBar.classList.remove('indeterminate');
+  progressBar.style.width = Math.max(0, Math.min(100, percent)) + '%';
+}
+
+function startIndeterminate(msg) {
+  setStatus(msg, 'busy');
+  progressBar.classList.add('indeterminate');
+}
+
+function stopProgress(msg, type = 'ok') {
+  progressBar.classList.remove('indeterminate');
+  progressBar.style.width = '0%';
+  setStatus(msg, type);
+}
+
+// ── UI enable/disable ─────────────────────────────────────────────────────────
+function setBusy(state) {
+  busy = state;
+  btnScan.disabled        = state;
+  btnRefresh.disabled     = state;
+  btnBackground.disabled  = state;
+  btnCropCurrent.disabled = state;
+  btnTuneCurrent.disabled = state || !currentScan;
+  btnBrowse.disabled      = state;
+  btnDocRefresh.disabled  = state;
+  btnDocAddPage.disabled  = state;
+  btnDocScanCrop.disabled = state;
+  btnDocClose.disabled    = state || documentPages.length === 0;
+  btnDocNew.disabled      = state;
+  btnDocBrowse.disabled   = state;
+  scannerSelect.disabled  = state;
+  docScannerSelect.disabled = state;
+  dpiSelect.disabled      = state;
+  docDpiSelect.disabled   = state;
+  docPrefixInput.disabled = state;
+  docExpectedInput.disabled = state;
+  docFolderInput.disabled = state;
+  modeSelect.disabled     = state;
+  expectedInput.disabled  = state;
+}
+
+function showTab(name) {
+  const isDoc = name === 'doc';
+  tabScan.classList.toggle('active', !isDoc);
+  tabDoc.classList.toggle('active', isDoc);
+  tabScan.setAttribute('aria-selected', String(!isDoc));
+  tabDoc.setAttribute('aria-selected', String(isDoc));
+  scanPanel.classList.toggle('hidden', isDoc);
+  docPanel.classList.toggle('hidden', !isDoc);
+  scanContent.classList.toggle('hidden', isDoc);
+  docContent.classList.toggle('visible', isDoc);
+}
+
+// ── Scanner list ──────────────────────────────────────────────────────────────
+async function refreshScanners() {
+  setBusy(true);
+  startIndeterminate('Scannerek keresése…');
+  try {
+    scanners = await window.api.listScanners();
+    scannerSelect.innerHTML = '';
+    if (!scanners || scanners.length === 0) {
+      scannerSelect.innerHTML = '<option value="">— nincs WIA scanner —</option>';
+      syncDocumentScannerOptions();
+      updateDocumentDpiOptions();
+      stopProgress('Nincs WIA scanner. Ellenőrizd az illesztőprogramot.', 'error');
+      return;
+    }
+    scanners.forEach((s, i) => {
+      const opt = document.createElement('option');
+      opt.value = i;
+      opt.textContent = s.name;
+      scannerSelect.appendChild(opt);
+    });
+    syncDocumentScannerOptions();
+    updateDpiOptions();
+    updateDocumentDpiOptions();
+    stopProgress(`${scanners.length} scanner találva.`, 'ok');
+  } catch (e) {
+    stopProgress('Hiba a scannerek olvasásakor: ' + e.message, 'error');
+  } finally {
+    setBusy(false);
+  }
+}
+
+function updateDpiOptions() {
+  updateDpiOptionsFor(scannerSelect, dpiSelect);
+  updateBackgroundStatus();
+}
+
+function updateDocumentDpiOptions() {
+  updateDpiOptionsFor(docScannerSelect, docDpiSelect);
+}
+
+function updateDpiOptionsFor(scannerEl, dpiEl) {
+  const idx = parseInt(scannerEl.value, 10);
+  const scanner = (!isNaN(idx) && scanners[idx]) ? scanners[idx] : null;
+  const dpis = (scanner && Array.isArray(scanner.dpis) && scanner.dpis.length > 0)
+    ? scanner.dpis
+    : [75, 100, 200, 300, 600, 1200];
+
+  const prev = parseInt(dpiEl.value, 10);
+  dpiEl.innerHTML = '';
+  dpis.forEach(v => {
+    const opt = document.createElement('option');
+    opt.value = v;
+    opt.textContent = v;
+    dpiEl.appendChild(opt);
+  });
+
+  // restore previous or default to 300
+  const target = dpis.includes(prev) ? prev : (dpis.includes(300) ? 300 : dpis[dpis.length - 1]);
+  dpiEl.value = target;
+}
+
+function syncDocumentScannerOptions() {
+  docScannerSelect.innerHTML = scannerSelect.innerHTML;
+  docScannerSelect.value = scannerSelect.value;
+}
+
+function selectedBackgroundOpts(scannerEl = scannerSelect, dpiEl = dpiSelect, folderEl = folderInput) {
+  const scannerIdx = parseInt(scannerEl.value, 10);
+  if (isNaN(scannerIdx) || !scanners[scannerIdx]) return null;
+  return {
+    scannerIndex: scannerIdx + 1,
+    scannerName: scanners[scannerIdx].name,
+    dpi: parseInt(dpiEl.value, 10) || 300,
+    outputFolder: folderEl.value.trim(),
+  };
+}
+
+async function updateBackgroundStatus() {
+  const requestId = ++backgroundStatusRequest;
+  const opts = selectedBackgroundOpts();
+  if (!opts || !opts.outputFolder) {
+    backgroundStatus.textContent = 'Háttér: nincs';
+    return;
+  }
+  try {
+    const referencePath = await window.api.getBackgroundReference(opts);
+    if (requestId !== backgroundStatusRequest) return;
+    backgroundStatus.textContent = referencePath ? `Háttér: kész (${opts.dpi} DPI)` : `Háttér: nincs (${opts.dpi} DPI)`;
+    backgroundStatus.title = referencePath || '';
+  } catch (_e) {
+    if (requestId === backgroundStatusRequest) backgroundStatus.textContent = 'Háttér: nem ellenőrizhető';
+  }
+}
+
+async function captureBackground() {
+  const opts = selectedBackgroundOpts();
+  if (!opts) {
+    setStatus('Válassz scannert!', 'error');
+    return;
+  }
+  if (!opts.outputFolder) {
+    setStatus('Adj meg mentési mappát!', 'error');
+    return;
+  }
+
+  setBusy(true);
+  setProgress(0);
+  setStatus('Üres háttér scannelése…', 'busy');
+  try {
+    const referencePath = await window.api.captureBackground(opts);
+    addSection(`Üres háttér-referencia (${opts.dpi} DPI)`);
+    addFileItem(referencePath, 'background');
+    showPreview(referencePath);
+    await updateBackgroundStatus();
+    stopProgress('Háttér-referencia elmentve. Most már ráteheted a fotókat.', 'ok');
+  } catch (e) {
+    stopProgress('Háttér scan hiba: ' + e.message, 'error');
+  } finally {
+    setBusy(false);
+  }
+}
+
+scannerSelect.addEventListener('change', updateDpiOptions);
+dpiSelect.addEventListener('change', updateBackgroundStatus);
+folderInput.addEventListener('change', updateBackgroundStatus);
+docScannerSelect.addEventListener('change', updateDocumentDpiOptions);
+
+// ── Preview ───────────────────────────────────────────────────────────────────
+function showPreviewSlot(img, placeholder, filePath, emptyText) {
+  if (!filePath) {
+    img.removeAttribute('src');
+    img.style.display = 'none';
+    placeholder.textContent = emptyText || '';
+    placeholder.style.display = 'block';
+    return;
+  }
+  img.src = 'file:///' + filePath.replace(/\\/g, '/') + '?t=' + Date.now();
+  img.style.display = 'block';
+  placeholder.style.display = 'none';
+}
+
+function showPreview(filePath) {
+  showPreviewSlot(previewImg, previewPlaceholder, filePath, 'A teljes scan előnézete');
+}
+
+function resetResultPreviews() {
+  showPreviewSlot(maskPreviewImg, maskPreviewPlaceholder, null, 'A zöld háttérkép itt jelenik meg');
+  showPreviewSlot(cropPreview1, cropPreviewPlaceholder1, null, 'Az első kivágott kép');
+  showPreviewSlot(cropPreview2, cropPreviewPlaceholder2, null, 'A második kivágott kép');
+}
+
+function showCropPreviews(saved) {
+  showPreviewSlot(cropPreview1, cropPreviewPlaceholder1, saved[0], 'Nem készült első kivágás');
+  showPreviewSlot(cropPreview2, cropPreviewPlaceholder2, saved[1], 'Nem készült második kivágás');
+}
+
+// ── Background detection tuner ───────────────────────────────────────────────
+function detectionOptionsFromSensitivity(rawValue) {
+  const value = Math.max(0, Math.min(100, parseInt(rawValue, 10) || 0));
+  let colorDistance;
+  let lumaDelta;
+  if (value <= 50) {
+    const t = value / 50;
+    colorDistance = Math.round(60 + (30 - 60) * t);
+    lumaDelta = Math.round(45 + (20 - 45) * t);
+  } else {
+    const t = (value - 50) / 50;
+    colorDistance = Math.round(30 + (8 - 30) * t);
+    lumaDelta = Math.round(20 + (6 - 20) * t);
+  }
+  return { colorDistance, lumaDelta, clearBorderRatio: 0.015 };
+}
+
+function currentDetectionOptions() {
+  return {
+    ...detectionOptionsFromSensitivity(detectionSensitivity.value),
+    backgroundSamples: detectionBackgroundSamples.map(sample => ({ x: sample.x, y: sample.y })),
+  };
+}
+
+function setDetectionPickerActive(active) {
+  detectionPickerActive = Boolean(active);
+  btnDetectionPicker.classList.toggle('active', detectionPickerActive);
+  btnDetectionPicker.textContent = detectionPickerActive
+    ? 'Pipetta aktív – kattints a képre'
+    : 'Pipetta – háttér kijelölése';
+  detectionCanvasWrap.classList.toggle('picker-active', detectionPickerActive);
+  detectionPickerHelp.textContent = detectionPickerActive
+    ? 'Kattints egy vagy több hibásan felismert háttérterületre. A pipetta kikapcsolásához nyomd meg újra a gombot.'
+    : 'Kapcsold be, majd kattints a képen egy olyan területre, amelynek zöld háttérnek kellene lennie. Több pontot is megadhatsz.';
+}
+
+function renderDetectionSamples(resolvedSamples = detectionResolvedSamples) {
+  detectionSampleList.innerHTML = '';
+  detectionBackgroundSamples.forEach((sample, index) => {
+    const resolved = resolvedSamples[index] || {};
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'detection-sample-chip';
+    chip.title = `${index + 1}. háttérminta eltávolítása`;
+
+    const swatch = document.createElement('span');
+    swatch.className = 'detection-sample-swatch';
+    const r = Number.isFinite(resolved.r) ? resolved.r : 128;
+    const g = Number.isFinite(resolved.g) ? resolved.g : 128;
+    const b = Number.isFinite(resolved.b) ? resolved.b : 128;
+    swatch.style.background = `rgb(${r}, ${g}, ${b})`;
+
+    const label = document.createElement('span');
+    label.textContent = `${index + 1} ×`;
+    chip.append(swatch, label);
+    chip.addEventListener('click', () => {
+      detectionBackgroundSamples.splice(index, 1);
+      detectionResolvedSamples.splice(index, 1);
+      renderDetectionSamples();
+      if (detectionLastResult) drawDetectionResult(detectionLastResult, detectionPreviewSequence);
+      scheduleDetectionPreview(0);
+    });
+    detectionSampleList.appendChild(chip);
+  });
+  btnDetectionClearSamples.disabled = detectionBackgroundSamples.length === 0;
+}
+
+function detectionContextForScan(scanPath) {
+  if (!scanPath || !currentScanInfo) return null;
+  return {
+    scanPath,
+    outputFolder: folderInput.value.trim(),
+    expectedCount: parseInt(expectedInput.value, 10) || 0,
+    ...currentScanInfo,
+  };
+}
+
+function showLiveMaskPreview(dataUrl) {
+  if (!dataUrl) return;
+  maskPreviewImg.src = dataUrl;
+  maskPreviewImg.style.display = 'block';
+  maskPreviewPlaceholder.style.display = 'none';
+}
+
+function drawDetectionResult(result, sequence) {
+  const image = new Image();
+  image.onload = () => {
+    if (!detectionModalContext || sequence !== detectionPreviewSequence) return;
+    const width = result.previewWidth || image.naturalWidth;
+    const height = result.previewHeight || image.naturalHeight;
+    detectionCanvas.width = width;
+    detectionCanvas.height = height;
+    const ctx = detectionCanvas.getContext('2d');
+    ctx.clearRect(0, 0, width, height);
+    ctx.drawImage(image, 0, 0, width, height);
+
+    const sx = width / Math.max(1, result.imageWidth);
+    const sy = height / Math.max(1, result.imageHeight);
+    const lineWidth = Math.max(3, Math.round(Math.min(width, height) / 220));
+    ctx.lineWidth = lineWidth;
+    const fontSize = Math.max(16, Math.round(Math.min(width, height) / 34));
+    ctx.font = `bold ${fontSize}px Segoe UI, sans-serif`;
+    ctx.textBaseline = 'top';
+
+    (result.rects || []).forEach((rect, index) => {
+      const x = Math.max(0, rect.x * sx);
+      const y = Math.max(0, rect.y * sy);
+      const rw = Math.max(1, (rect.x2 - rect.x + 1) * sx);
+      const rh = Math.max(1, (rect.y2 - rect.y + 1) * sy);
+      ctx.fillStyle = 'rgba(255, 145, 40, 0.10)';
+      ctx.fillRect(x, y, rw, rh);
+      ctx.strokeStyle = '#ff932e';
+      ctx.strokeRect(x, y, rw, rh);
+
+      const label = String(index + 1);
+      const metrics = ctx.measureText(label);
+      const pad = 6;
+      const labelH = fontSize + pad * 2;
+      ctx.fillStyle = 'rgba(20, 14, 8, 0.88)';
+      ctx.fillRect(x, y, metrics.width + pad * 2, labelH);
+      ctx.fillStyle = '#ffd6a8';
+      ctx.fillText(label, x + pad, y + pad);
+    });
+
+    const resolvedSamples = result.backgroundSamples || [];
+    detectionBackgroundSamples.forEach((sample, index) => {
+      const resolved = resolvedSamples[index] || detectionResolvedSamples[index] || {};
+      const x = sample.x * width;
+      const y = sample.y * height;
+      const radius = Math.max(8, Math.round(Math.min(width, height) / 70));
+      ctx.beginPath();
+      ctx.arc(x, y, radius + 3, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      const r = Number.isFinite(resolved.r) ? resolved.r : 128;
+      const g = Number.isFinite(resolved.g) ? resolved.g : 128;
+      const b = Number.isFinite(resolved.b) ? resolved.b : 128;
+      ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+      ctx.fill();
+      ctx.lineWidth = Math.max(2, Math.round(radius / 4));
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+      const sampleLuma = 0.299 * r + 0.587 * g + 0.114 * b;
+      ctx.fillStyle = sampleLuma > 155 ? '#111111' : '#ffffff';
+      ctx.font = `bold ${Math.max(11, Math.round(radius * 1.1))}px Segoe UI, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(index + 1), x, y);
+      ctx.textAlign = 'start';
+      ctx.textBaseline = 'top';
+    });
+
+    detectionCanvas.style.display = 'block';
+    detectionCanvasPlaceholder.style.display = 'none';
+  };
+  image.onerror = () => {
+    if (sequence !== detectionPreviewSequence) return;
+    detectionPreviewStatus.textContent = 'Az előnézeti kép nem tölthető be.';
+    detectionPreviewStatus.className = 'error';
+  };
+  image.src = result.previewDataUrl;
+}
+
+async function runDetectionPreview() {
+  if (!detectionModalContext) return;
+  if (detectionPreviewInFlight) {
+    detectionPreviewQueued = true;
+    return;
+  }
+
+  detectionPreviewInFlight = true;
+  detectionPreviewQueued = false;
+  const context = detectionModalContext;
+  const sensitivity = parseInt(detectionSensitivity.value, 10) || 0;
+  const samplesKey = JSON.stringify(detectionBackgroundSamples);
+  const sequence = ++detectionPreviewSequence;
+  detectionPreviewStatus.className = '';
+  detectionPreviewStatus.textContent = 'Előnézet frissítése…';
+  detectionCountValue.textContent = '…';
+  btnDetectionApply.disabled = true;
+
+  try {
+    const result = await window.api.previewDetection({
+      ...context,
+      referenceDetect: currentDetectionOptions(),
+    });
+    if (!detectionModalContext || context !== detectionModalContext) return;
+    if (sensitivity !== (parseInt(detectionSensitivity.value, 10) || 0)) {
+      detectionPreviewQueued = true;
+      return;
+    }
+    if (samplesKey !== JSON.stringify(detectionBackgroundSamples)) {
+      detectionPreviewQueued = true;
+      return;
+    }
+
+    detectionLastResult = result;
+    detectionResolvedSamples = result.backgroundSamples || [];
+    renderDetectionSamples();
+    detectionCountValue.textContent = String(result.count || 0);
+    detectionCountLabel.textContent = result.count === 1 ? 'felismert kép' : 'felismert kép';
+    const expected = context.expectedCount > 0 ? ` · beállított elvárás: ${context.expectedCount}` : '';
+    const picked = detectionBackgroundSamples.length > 0
+      ? ` · ${detectionBackgroundSamples.length} pipettaminta`
+      : '';
+    detectionPreviewStatus.textContent = `${result.count || 0} kivágási terület${expected}${picked}. A keretek a mentendő képeket jelölik.`;
+    detectionPreviewStatus.className = '';
+    btnDetectionApply.disabled = false;
+    showLiveMaskPreview(result.previewDataUrl);
+    drawDetectionResult(result, sequence);
+  } catch (error) {
+    if (!detectionModalContext || context !== detectionModalContext) return;
+    detectionLastResult = null;
+    detectionCountValue.textContent = '0';
+    detectionPreviewStatus.textContent = 'Hiba: ' + error.message;
+    detectionPreviewStatus.className = 'error';
+    detectionCanvas.style.display = 'none';
+    detectionCanvasPlaceholder.style.display = 'block';
+    detectionCanvasPlaceholder.textContent = error.message;
+  } finally {
+    detectionPreviewInFlight = false;
+    if (detectionPreviewQueued && detectionModalContext) {
+      detectionPreviewQueued = false;
+      scheduleDetectionPreview(0);
+    }
+  }
+}
+
+function scheduleDetectionPreview(delay = 220) {
+  clearTimeout(detectionPreviewTimer);
+  detectionPreviewTimer = setTimeout(runDetectionPreview, delay);
+}
+
+function closeDetectionTuner(result) {
+  clearTimeout(detectionPreviewTimer);
+  detectionModal.classList.remove('open');
+  const resolve = detectionModalResolve;
+  detectionModalContext = null;
+  detectionModalResolve = null;
+  detectionLastResult = null;
+  detectionPreviewQueued = false;
+  setDetectionPickerActive(false);
+  if (resolve) resolve(result);
+}
+
+function openDetectionTuner(context) {
+  if (!context) return Promise.resolve(null);
+  if (detectionModalResolve) closeDetectionTuner(null);
+
+  detectionModalContext = context;
+  detectionLastResult = null;
+  detectionBackgroundSamples = (detectionSamplesByScan.get(context.scanPath) || [])
+    .map(sample => ({ x: sample.x, y: sample.y }));
+  detectionResolvedSamples = [];
+  setDetectionPickerActive(false);
+  renderDetectionSamples();
+  detectionSensitivity.value = String(lastDetectionSensitivity);
+  detectionSensitivityValue.textContent = String(lastDetectionSensitivity);
+  detectionCountValue.textContent = '–';
+  detectionCountLabel.textContent = 'felismert kép';
+  detectionPreviewStatus.className = '';
+  detectionPreviewStatus.textContent = 'A háttérmaszk és a kivágási keretek előkészítése…';
+  detectionCanvas.style.display = 'none';
+  detectionCanvasPlaceholder.style.display = 'block';
+  detectionCanvasPlaceholder.textContent = 'A zöld háttérmaszk és a felismert képek előkészítése…';
+  btnDetectionApply.disabled = true;
+  detectionModal.classList.add('open');
+
+  return new Promise((resolve) => {
+    detectionModalResolve = resolve;
+    scheduleDetectionPreview(0);
+  });
+}
+
+async function requestDetectionTuning(scanPath) {
+  const context = detectionContextForScan(scanPath);
+  if (!context || !context.outputFolder) return null;
+  const referencePath = await window.api.getBackgroundReference(context);
+  if (!referencePath) return null;
+  return await openDetectionTuner(context);
+}
+
+async function tuneCurrentDetection() {
+  if (!currentScan) {
+    setStatus('Nincs aktuális scan fájl.', 'error');
+    return;
+  }
+
+  try {
+    const context = detectionContextForScan(currentScan);
+    const referencePath = context && await window.api.getBackgroundReference(context);
+    if (!referencePath) {
+      setStatus('Ehhez a scanhez nincs megfelelő üres háttér-referencia.', 'error');
+      return;
+    }
+    const tuning = await openDetectionTuner(context);
+    if (tuning && tuning.apply) await doCropCurrent(tuning.referenceDetect);
+  } catch (error) {
+    setStatus('Háttér-finomhangolási hiba: ' + error.message, 'error');
+  }
+}
+
+// ── File list ─────────────────────────────────────────────────────────────────
+function addSection(label) {
+  const li = document.createElement('li');
+  li.className = 'section';
+  li.textContent = label;
+  fileList.appendChild(li);
+}
+
+function addFileItem(filePath, type = '') {
+  const li = document.createElement('li');
+  li.className = type;
+  li.title = filePath;
+  li.textContent = filePath.split(/[\\/]/).pop();
+  li.addEventListener('click', () => {
+    document.querySelectorAll('#file-list li.active').forEach(el => el.classList.remove('active'));
+    li.classList.add('active');
+    showPreview(filePath);
+  });
+  fileList.appendChild(li);
+  fileList.scrollTop = fileList.scrollHeight;
+  return li;
+}
+
+function addScanAlbum(scanPath, saved, thumbnails, label = 'Scan') {
+  if (!saved || saved.length === 0) return;
+  const empty = albumList.querySelector('.album-empty');
+  if (empty) empty.remove();
+
+  const card = document.createElement('section');
+  card.className = 'album-card';
+
+  const title = document.createElement('div');
+  title.className = 'album-title';
+  const scanName = scanPath.split(/[\\/]/).pop();
+  title.textContent = `${label}: ${scanName} · ${saved.length} kép`;
+  title.title = scanPath;
+
+  const strip = document.createElement('div');
+  strip.className = 'album-strip';
+
+  saved.forEach((filePath, index) => {
+    const img = document.createElement('img');
+    img.className = 'album-photo';
+    img.loading = 'lazy';
+    img.alt = `${index + 1}. kivágott kép`;
+    img.title = filePath.split(/[\\/]/).pop();
+    img.src = 'file:///' + (thumbnails[index] || filePath).replace(/\\/g, '/') + '?t=' + Date.now();
+    img.style.zIndex = String(index + 1);
+    img.addEventListener('click', () => {
+      albumList.querySelectorAll('.album-photo.selected').forEach(el => el.classList.remove('selected'));
+      img.classList.add('selected');
+      showPreviewSlot(cropPreview1, cropPreviewPlaceholder1, filePath, 'Nem készült kivágás');
+      showPreviewSlot(
+        cropPreview2,
+        cropPreviewPlaceholder2,
+        saved[index + 1] || null,
+        'Ez az album utolsó képe',
+      );
+    });
+    strip.appendChild(img);
+  });
+
+  card.append(title, strip);
+  albumList.prepend(card);
+}
+
+function unpackCropResult(result) {
+  if (Array.isArray(result)) return { saved: result, albumPreviews: [], maskPreview: null, usedBackground: false };
+  return {
+    saved: result && Array.isArray(result.saved) ? result.saved : [],
+    albumPreviews: result && Array.isArray(result.albumPreviews) ? result.albumPreviews : [],
+    maskPreview: result ? result.maskPreview : null,
+    usedBackground: Boolean(result && result.usedBackground),
+  };
+}
+
+function addMaskPreview(result) {
+  showPreviewSlot(
+    maskPreviewImg,
+    maskPreviewPlaceholder,
+    result.maskPreview,
+    result.usedBackground ? 'Nem készült ellenőrző kép' : 'Nincs megfelelő háttér-referencia',
+  );
+  if (!result.maskPreview) return;
+  addSection('Háttér-leválasztás ellenőrzése (zöld = háttér)');
+  addFileItem(result.maskPreview, 'mask');
+}
+
+function showDocumentPreview(filePath) {
+  if (!filePath) return;
+  docPreviewImg.src = 'file:///' + filePath.replace(/\\/g, '/') + '?t=' + Date.now();
+  docPreviewImg.style.display = 'block';
+  docPreviewPlaceholder.style.display = 'none';
+}
+
+function renderDocumentPages() {
+  docPageList.innerHTML = '';
+  documentPages.forEach((filePath, index) => {
+    const li = document.createElement('li');
+    li.title = filePath;
+    li.textContent = `Oldal ${index + 1}: ` + filePath.split(/[\\/]/).pop();
+    li.addEventListener('click', () => {
+      document.querySelectorAll('#doc-page-list li.active').forEach(el => el.classList.remove('active'));
+      li.classList.add('active');
+      showDocumentPreview(filePath);
+    });
+    docPageList.appendChild(li);
+  });
+  btnDocClose.disabled = busy || documentPages.length === 0;
+}
+
+async function addDocumentPage() {
+  const scannerIdx = parseInt(docScannerSelect.value, 10);
+  if (isNaN(scannerIdx) || !scanners[scannerIdx]) {
+    setStatus('Valassz scannert!', 'error');
+    return;
+  }
+
+  const dpi = parseInt(docDpiSelect.value, 10) || 300;
+  const prefix = docPrefixInput.value.trim() || 'dokumentum';
+  const folder = docFolderInput.value.trim();
+  if (!folder) {
+    setStatus('Adj meg mentési mappat!', 'error');
+    return;
+  }
+
+  setBusy(true);
+  setProgress(0);
+  setStatus(`Dokumentum oldal ${documentPages.length + 1} scannelese...`, 'busy');
+
+  try {
+    const pagePath = await window.api.scan({ scannerIndex: scannerIdx + 1, dpi, outputFolder: folder, prefix });
+    documentPages.push(pagePath);
+    renderDocumentPages();
+    showDocumentPreview(pagePath);
+    stopProgress(`${documentPages.length}. oldal hozzaadva.`, 'ok');
+  } catch (e) {
+    stopProgress('Hiba: ' + e.message, 'error');
+  } finally {
+    setBusy(false);
+    renderDocumentPages();
+  }
+}
+
+async function scanAndCropDocumentPages() {
+  const scannerIdx = parseInt(docScannerSelect.value, 10);
+  if (isNaN(scannerIdx) || !scanners[scannerIdx]) {
+    setStatus('Valassz scannert!', 'error');
+    return;
+  }
+
+  const dpi = parseInt(docDpiSelect.value, 10) || 300;
+  const prefix = docPrefixInput.value.trim() || 'dokumentum';
+  const expectedCount = parseInt(docExpectedInput.value, 10) || 0;
+  const folder = docFolderInput.value.trim();
+  if (!folder) {
+    setStatus('Adj meg mentési mappat!', 'error');
+    return;
+  }
+
+  setBusy(true);
+  setProgress(0);
+  setStatus('Dokumentum scan inditasa...', 'busy');
+
+  try {
+    const scanPath = await window.api.scan({ scannerIndex: scannerIdx + 1, dpi, outputFolder: folder, prefix });
+    showDocumentPreview(scanPath);
+
+    setStatus('Dokumentumok keresese...', 'busy');
+    const cropResult = unpackCropResult(await window.api.crop({
+      scanPath,
+      outputFolder: folder,
+      prefix,
+      expectedCount,
+      processingMode: 'photo',
+      scannerIndex: scannerIdx + 1,
+      scannerName: scanners[scannerIdx].name,
+      dpi,
+    }));
+    const saved = cropResult.saved;
+
+    if (saved && saved.length > 0) {
+      documentPages.push(...saved);
+      renderDocumentPages();
+      showDocumentPreview(saved[0]);
+      stopProgress(`${saved.length} kivagott oldal hozzaadva. Osszesen: ${documentPages.length}.`, 'ok');
+    } else {
+      stopProgress('Scan kesz, de nem talaltam kulon dokumentumot.', '');
+    }
+  } catch (e) {
+    stopProgress('Hiba: ' + e.message, 'error');
+  } finally {
+    setBusy(false);
+    renderDocumentPages();
+  }
+}
+
+async function closeDocumentPdf() {
+  if (documentPages.length === 0) {
+    setStatus('Nincs oldal a dokumentumban.', 'error');
+    return;
+  }
+
+  const folder = docFolderInput.value.trim();
+  if (!folder) {
+    setStatus('Adj meg mentési mappat!', 'error');
+    return;
+  }
+
+  setBusy(true);
+  setProgress(0);
+  setStatus('PDF lezarasa...', 'busy');
+
+  try {
+    const pdfPath = await window.api.createDocumentPdf({
+      pages: documentPages,
+      outputFolder: folder,
+      prefix: docPrefixInput.value.trim() || 'dokumentum',
+    });
+    if (pdfPath) {
+      stopProgress(`PDF elmentve: ${pdfPath.split(/[\\/]/).pop()}`, 'ok');
+    } else {
+      stopProgress('PDF mentes megszakitva.', '');
+    }
+  } catch (e) {
+    stopProgress('PDF hiba: ' + e.message, 'error');
+  } finally {
+    setBusy(false);
+    renderDocumentPages();
+  }
+}
+
+function newDocument() {
+  documentPages = [];
+  docPageList.innerHTML = '';
+  docPreviewImg.removeAttribute('src');
+  docPreviewImg.style.display = 'none';
+  docPreviewPlaceholder.style.display = 'block';
+  renderDocumentPages();
+  setProgress(0);
+  setStatus('Uj dokumentum inditva.', 'ok');
+}
+
+// ── Scan + crop ───────────────────────────────────────────────────────────────
+async function doScanAndCrop() {
+  const scannerIdx = parseInt(scannerSelect.value, 10);
+  if (isNaN(scannerIdx) || !scanners[scannerIdx]) {
+    setStatus('Válassz scannert!', 'error');
+    return;
+  }
+
+  const dpi    = parseInt(dpiSelect.value, 10) || 300;
+  const processingMode = modeSelect.value;
+  const prefix = prefixInput.value.trim() || 'csaladi';
+  const expectedCount = parseInt(expectedInput.value, 10) || 0;
+  const folder = folderInput.value.trim();
+  if (!folder) {
+    setStatus('Adj meg mentési mappát!', 'error');
+    return;
+  }
+
+  setBusy(true);
+  setProgress(0);
+  setStatus('Scannelés indítása…', 'busy');
+
+  try {
+    // 1. Scan
+    showPreviewSlot(previewImg, previewPlaceholder, null, 'Scannelés folyamatban…');
+    resetResultPreviews();
+    const scanPath = await window.api.scan({ scannerIndex: scannerIdx + 1, dpi, outputFolder: folder, prefix });
+    currentScan = scanPath;
+    currentScanInfo = {
+      scannerIndex: scannerIdx + 1,
+      scannerName: scanners[scannerIdx].name,
+      dpi,
+    };
+
+    addSection('Teljes scan');
+    addFileItem(scanPath);
+    showPreview(scanPath);
+
+    // 2. Optional live background tuning, before any crop files are written.
+    let referenceDetect = null;
+    try {
+      const tuning = await requestDetectionTuning(scanPath);
+      if (tuning && tuning.apply) referenceDetect = tuning.referenceDetect;
+    } catch (tuningError) {
+      setStatus('A háttér előnézete nem készült el, alapbeállítással folytatom: ' + tuningError.message, 'error');
+    }
+
+    // 3. Crop
+    setStatus('Fotók keresése…', 'busy');
+    const cropResult = unpackCropResult(await window.api.crop({
+      scanPath,
+      outputFolder: folder,
+      prefix,
+      expectedCount,
+      processingMode,
+      referenceDetect,
+      ...currentScanInfo,
+    }));
+    const saved = cropResult.saved;
+    addMaskPreview(cropResult);
+    showCropPreviews(saved);
+
+    if (saved && saved.length > 0) {
+      addScanAlbum(scanPath, saved, cropResult.albumPreviews, 'Scan');
+      addSection(`Kivágott képek (${saved.length} db)`);
+      saved.forEach(p => addFileItem(p));
+      stopProgress(`${saved.length} fotó kimentve.`, 'ok');
+    } else {
+      stopProgress('Scan kész – nem találtam különálló fotót.', '');
+    }
+  } catch (e) {
+    stopProgress('Hiba: ' + e.message, 'error');
+  } finally {
+    setBusy(false);
+  }
+}
+
+// ── Crop only (current scan) ──────────────────────────────────────────────────
+async function doCropCurrent(referenceDetect = null) {
+  if (!currentScan) {
+    setStatus('Nincs aktuális scan fájl.', 'error');
+    return;
+  }
+
+  const prefix = prefixInput.value.trim() || 'csaladi';
+  const processingMode = modeSelect.value;
+  const expectedCount = parseInt(expectedInput.value, 10) || 0;
+  const folder = folderInput.value.trim();
+  if (!folder) {
+    setStatus('Adj meg mentési mappát!', 'error');
+    return;
+  }
+
+  setBusy(true);
+  setProgress(0);
+  setStatus('Fotók keresése…', 'busy');
+
+  try {
+    const cropResult = unpackCropResult(await window.api.crop({
+      scanPath: currentScan,
+      outputFolder: folder,
+      prefix,
+      expectedCount,
+      processingMode,
+      referenceDetect,
+      ...(currentScanInfo || {}),
+    }));
+    const saved = cropResult.saved;
+    addMaskPreview(cropResult);
+    showCropPreviews(saved);
+
+    if (saved && saved.length > 0) {
+      addScanAlbum(currentScan, saved, cropResult.albumPreviews, 'Újravágás');
+      addSection(`Újra kivágott képek (${saved.length} db)`);
+      saved.forEach(p => addFileItem(p));
+      stopProgress(`${saved.length} fotó kimentve.`, 'ok');
+    } else {
+      stopProgress('Nem találtam különálló fotót.', '');
+    }
+  } catch (e) {
+    stopProgress('Hiba: ' + e.message, 'error');
+  } finally {
+    setBusy(false);
+  }
+}
+
+// ── Progress events ───────────────────────────────────────────────────────────
+window.api.onProgress(({ percent, message }) => {
+  setProgress(percent);
+  setStatus(message, 'busy');
+});
+
+window.api.onScanLivePreview(({ dataUrl }) => {
+  if (!dataUrl) return;
+  const documentTabActive = docContent.classList.contains('visible');
+  const image = documentTabActive ? docPreviewImg : previewImg;
+  const placeholder = documentTabActive ? docPreviewPlaceholder : previewPlaceholder;
+  image.src = dataUrl;
+  image.style.display = 'block';
+  placeholder.style.display = 'none';
+});
+
+// ── Button wiring ─────────────────────────────────────────────────────────────
+btnRefresh.addEventListener('click', refreshScanners);
+btnScan.addEventListener('click', doScanAndCrop);
+btnBackground.addEventListener('click', captureBackground);
+btnCropCurrent.addEventListener('click', () => doCropCurrent());
+btnTuneCurrent.addEventListener('click', tuneCurrentDetection);
+btnDetectionClose.addEventListener('click', () => closeDetectionTuner({ apply: false }));
+btnDetectionSkip.addEventListener('click', () => closeDetectionTuner({ apply: false }));
+btnDetectionApply.addEventListener('click', () => {
+  if (!detectionLastResult) return;
+  lastDetectionSensitivity = parseInt(detectionSensitivity.value, 10) || 0;
+  const referenceDetect = currentDetectionOptions();
+  if (detectionModalContext && detectionModalContext.scanPath) {
+    detectionSamplesByScan.set(
+      detectionModalContext.scanPath,
+      detectionBackgroundSamples.map(sample => ({ x: sample.x, y: sample.y })),
+    );
+  }
+  closeDetectionTuner({
+    apply: true,
+    referenceDetect,
+  });
+});
+btnDetectionReset.addEventListener('click', () => {
+  detectionSensitivity.value = '50';
+  detectionSensitivityValue.textContent = '50';
+  detectionBackgroundSamples = [];
+  detectionResolvedSamples = [];
+  renderDetectionSamples();
+  scheduleDetectionPreview(0);
+});
+detectionSensitivity.addEventListener('input', () => {
+  detectionSensitivityValue.textContent = detectionSensitivity.value;
+  scheduleDetectionPreview();
+});
+btnDetectionPicker.addEventListener('click', () => {
+  setDetectionPickerActive(!detectionPickerActive);
+});
+btnDetectionClearSamples.addEventListener('click', () => {
+  detectionBackgroundSamples = [];
+  detectionResolvedSamples = [];
+  renderDetectionSamples();
+  if (detectionLastResult) drawDetectionResult(detectionLastResult, detectionPreviewSequence);
+  scheduleDetectionPreview(0);
+});
+detectionCanvas.addEventListener('click', (event) => {
+  if (!detectionPickerActive || !detectionModalContext) return;
+  const rect = detectionCanvas.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return;
+  const x = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+  const y = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
+  const duplicate = detectionBackgroundSamples.some(sample =>
+    Math.hypot(sample.x - x, sample.y - y) < 0.008
+  );
+  if (duplicate) {
+    detectionPreviewStatus.textContent = 'Ezen a környéken már van pipettaminta.';
+    return;
+  }
+  if (detectionBackgroundSamples.length >= 12) {
+    detectionPreviewStatus.textContent = 'Legfeljebb 12 háttérminta használható. Törölj egy korábbit.';
+    return;
+  }
+  detectionBackgroundSamples.push({
+    x: Math.round(x * 1000000) / 1000000,
+    y: Math.round(y * 1000000) / 1000000,
+  });
+  detectionResolvedSamples.push({});
+  renderDetectionSamples();
+  if (detectionLastResult) drawDetectionResult(detectionLastResult, detectionPreviewSequence);
+  detectionPreviewStatus.className = '';
+  detectionPreviewStatus.textContent = 'Háttérminta felvéve, az előnézet újraszámítása…';
+  scheduleDetectionPreview(0);
+});
+detectionModal.addEventListener('click', (event) => {
+  if (event.target === detectionModal) closeDetectionTuner({ apply: false });
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && detectionModal.classList.contains('open')) {
+    if (detectionPickerActive) setDetectionPickerActive(false);
+    else closeDetectionTuner({ apply: false });
+  }
+});
+btnDocRefresh.addEventListener('click', refreshScanners);
+btnDocAddPage.addEventListener('click', addDocumentPage);
+btnDocScanCrop.addEventListener('click', scanAndCropDocumentPages);
+btnDocClose.addEventListener('click', closeDocumentPdf);
+btnDocNew.addEventListener('click', newDocument);
+
+btnBrowse.addEventListener('click', async () => {
+  const result = await window.api.browseFolder(folderInput.value.trim());
+  if (result) {
+    folderInput.value = result;
+    updateBackgroundStatus();
+  }
+});
+
+btnDocBrowse.addEventListener('click', async () => {
+  const result = await window.api.browseFolder(docFolderInput.value.trim());
+  if (result) docFolderInput.value = result;
+});
+
+btnOpenFolder.addEventListener('click', () => {
+  const folder = folderInput.value.trim();
+  if (folder) window.api.openFolder(folder);
+});
+
+btnDocOpenFolder.addEventListener('click', () => {
+  const folder = docFolderInput.value.trim();
+  if (folder) window.api.openFolder(folder);
+});
+
+tabScan.addEventListener('click', () => showTab('scan'));
+tabDoc.addEventListener('click', () => showTab('doc'));
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+(async () => {
+  const def = await window.api.defaultOutput();
+  folderInput.value = def;
+  docFolderInput.value = def;
+  renderDocumentPages();
+  await refreshScanners();
+})();
+</script>
+</body>
+</html>
